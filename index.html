@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tilt Maze</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Scene 1: the title screen. Only one scene is shown at a time (see showScene in game.js) -->
+  <main id="title-scene" class="board-scene">
+    <div class="title-board title-front">
+      <h1 class="game-name">Tilt Maze<span class="title-ball" aria-hidden="true"></span></h1>
+      <div class="title-buttons stacked">
+        <button id="title-play-btn">Play</button>
+        <button id="instructions-btn">How-To</button>
+        <button id="settings-btn">Settings</button>
+      </div>
+    </div>
+  </main>
+
+  <!-- Scene 2: the settings menu, which is also the pause screen -->
+  <main id="menu-scene" class="board-scene" hidden>
+    <div class="title-board">
+      <h1 class="menu-name">Settings</h1>
+      <!-- The rows of setting buttons are built by settings.js -->
+      <div id="settings" class="setting-rows"></div>
+      <!-- Resume Game (only while paused), then Play or New Game (see updateMenuButtons in game.js) -->
+      <div class="title-buttons">
+        <button id="resume-btn" hidden>Resume Game</button>
+        <button id="play-btn">Play</button>
+        <button id="menu-instructions-btn">How-To</button>
+      </div>
+    </div>
+  </main>
+
+  <!-- Scene 3: the level selection -->
+  <main id="levels-scene" class="board-scene" hidden>
+    <div class="title-board title-front">
+      <h1 class="menu-name">Levels</h1>
+      <p id="levels-mode" class="levels-mode"></p>
+      <!-- Maze size and layers, built by settings.js -->
+      <div id="level-settings" class="setting-rows"></div>
+      <!-- The level buttons are added by openLevels in game.js -->
+      <div id="level-grid"></div>
+      <div class="title-buttons">
+        <!-- Resume Game only shows while a game is paused, as in the settings menu -->
+        <button id="levels-resume-btn" hidden>Resume Game</button>
+        <button id="levels-settings-btn">Settings</button>
+        <button id="random-btn">Random maze</button>
+      </div>
+    </div>
+  </main>
+
+  <!-- Scene 4: the instructions -->
+  <main id="instructions-scene" class="board-scene" hidden>
+    <!-- A board of its own: the ball rolls around on it (see instructions.js) -->
+    <div id="instructions-board" class="title-board">
+      <h1 class="menu-name">How-To</h1>
+      <p class="try-it">The ball on this screen works too. Give it a try!</p>
+      <!-- One item for each thing in the game, built by instructions.js -->
+      <ul id="instructions"></ul>
+      <div class="title-buttons">
+        <button id="instructions-back-btn">Back</button>
+      </div>
+      <!-- The ball and all the pictures, on top of the whole board -->
+      <canvas id="instructions-canvas" aria-hidden="true"></canvas>
+    </div>
+  </main>
+
+  <!-- Scene 5: the game -->
+  <main id="game-scene" class="app" hidden>
+    <header class="hud">
+      <div class="playing">
+        <h1 id="game-name"></h1>
+        <p id="game-mode"></p>
+      </div>
+      <div class="stats">
+        <div class="stat"><span class="label">Time</span><span id="timer">00:00.0</span></div>
+        <div class="stat"><span class="label">Best</span><span id="best">--:--.-</span></div>
+      </div>
+    </header>
+
+    <!-- The board. #tilt-board is rotated in 3D by game.js -->
+    <div id="stage">
+      <div id="tilt-board">
+        <canvas id="board"></canvas>
+      </div>
+
+      <!-- Shown when the ball reaches the finish -->
+      <div id="overlay" class="hidden">
+        <div class="card">
+          <h2>You made it!</h2>
+          <p class="win-time">Time: <strong id="win-time"></strong></p>
+          <p id="win-best" class="win-best"></p>
+          <div class="card-buttons">
+            <button id="win-levels-btn" class="secondary">Levels</button>
+            <button id="next-btn">Next level</button>
+          </div>
+          <p id="next-hint" class="hint"></p>
+        </div>
+      </div>
+    </div>
+
+    <footer class="controls">
+      <div class="button-row">
+        <button id="menu-btn" class="outline">Menu</button>
+        <button id="levels-btn" class="outline">Levels</button>
+        <button id="restart-btn" class="secondary">Restart</button>
+        <button id="new-btn">New maze</button>
+      </div>
+      <p class="hint-line"><kbd>&larr;</kbd><kbd>&uarr;</kbd><kbd>&darr;</kbd><kbd>&rarr;</kbd> tilt (two for diagonals) &middot; <kbd>R</kbd> restart &middot; <span id="new-hint"><kbd>N</kbd> new maze &middot; </span><kbd>L</kbd> levels &middot; <kbd>Esc</kbd> menu</p>
+    </footer>
+  </main>
+
+  <!-- Plain scripts (not modules) so the game runs by double-clicking index.html -->
+  <script src="maze.js"></script>
+  <script src="obstacles.js"></script>
+  <script src="layers.js"></script>
+  <script src="powerups.js"></script>
+  <script src="triangle.js"></script>
+  <script src="circle.js"></script>
+  <script src="settings.js"></script>
+  <script src="level-data.js"></script>
+  <script src="level-data-shapes.js"></script>
+  <script src="levels.js"></script>
+  <script src="game.js"></script>
+  <script src="instructions.js"></script>
+</body>
+</html>

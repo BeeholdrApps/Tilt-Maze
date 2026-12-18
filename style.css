@@ -1,0 +1,525 @@
+/* ===========================================================================
+   style.css — page layout and look. The maze itself is drawn in game.js.
+   =========================================================================== */
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+}
+
+body {
+  font-family: "Segoe UI", system-ui, sans-serif;
+  color: #e8ecf1;
+  background: radial-gradient(circle at 50% 30%, #2d3440 0%, #151920 70%);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  overflow: hidden;
+}
+
+/* Hides whichever scene isn't showing. */
+[hidden] { display: none !important; }
+
+/* --- Title screen and settings menu -------------------------------------- */
+/* Styled like the toy itself: a red board in a clear plastic frame. */
+.board-scene {
+  display: flex;
+  width: 100%;
+  height: 100vh;
+  padding: 16px;
+  overflow-y: auto; /* only scrolls if the window is very short */
+}
+
+.title-board {
+  width: min(520px, 100%);
+  margin: auto; /* centered both ways */
+  padding: 32px 36px 36px;
+  border-radius: 18px;
+  border: 14px solid #8f959d;
+  background: linear-gradient(135deg, #c42a26, #951a18);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+}
+
+.game-name {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  line-height: 1.1;
+  letter-spacing: 0.01em;
+}
+
+/* The title screen's board is about as tall as the menu's, so the board seems
+   to stay put when you go from one to the other. */
+.title-front {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 486px;
+}
+.title-front .game-name { font-size: 60px; }
+
+.menu-name {
+  margin-bottom: 24px;
+  font-size: 36px;
+  line-height: 1.2;
+  letter-spacing: 0.01em;
+  text-align: center;
+}
+
+.title-ball {
+  flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 32% 32%, #fff 4%, #d5d9de 32%, #7d848c 74%, #4a4f55);
+  box-shadow: 4px 5px 4px rgba(60, 0, 0, 0.4);
+}
+
+.setting-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.setting {
+  display: flex;
+  align-items: flex-start;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+/* The shape pictures on top of the settings. The picked one is in color and glows, the
+   others are grey. */
+.shape-picker {
+  display: flex;
+  justify-content: center;
+  gap: 18px;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.shape-choice {
+  position: relative;
+  cursor: pointer;
+}
+
+.shape-choice input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.shape-choice > span {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 10px 4px;
+  border-radius: 10px;
+  filter: grayscale(1) opacity(0.5);
+  transition: filter 0.15s, transform 0.15s;
+}
+
+.shape-choice svg {
+  width: 54px;
+  height: 54px;
+  overflow: visible;
+  fill: var(--shape-color);
+  stroke: rgba(255, 255, 255, 0.85);
+  stroke-width: 2.5;
+}
+
+.shape-choice .shape-ball { fill: #e9ecef; stroke: rgba(0, 0, 0, 0.35); stroke-width: 1; }
+.shape-name { font-size: 13px; font-weight: 600; }
+
+.shape-choice:hover > span { filter: grayscale(0.4) opacity(0.8); }
+.shape-choice input:checked + span {
+  filter: drop-shadow(0 0 7px var(--shape-color)) drop-shadow(0 0 2px rgba(255, 255, 255, 0.8));
+  transform: scale(1.08);
+}
+.shape-choice input:focus-visible + span { outline: 2px solid white; outline-offset: 2px; }
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.setting legend {
+  float: left; /* lets the legend sit beside the buttons instead of above them */
+  width: 110px;
+  flex-shrink: 0;
+  padding: 0;
+  font-size: 16px;
+  line-height: 40px; /* as high as the buttons, so it lines up with them */
+  font-weight: 600;
+}
+
+.choices { flex: 1; min-width: 0; }
+
+/* The explanation of the picked option. Always two lines high, so the menu doesn't
+   change size when you pick another one. */
+.about {
+  min-height: 2.7em;
+  margin: 7px 3px 0;
+  font-size: 13px;
+  line-height: 1.35;
+  color: #ffd0cc;
+}
+
+/* Usually one bar of buttons. SHUFFLE is a second bar beside HOLD and TAP. */
+.bars { display: flex; gap: 10px; }
+
+.segments {
+  flex: 1 1 0; /* settings.js makes bars with more buttons wider */
+  display: flex;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 8px;
+  background: #74110f;
+}
+
+.segments label {
+  position: relative;
+  flex: 1;
+  cursor: pointer;
+}
+
+/* The real radio button or checkbox is invisible but still works with mouse and keyboard. */
+.segments input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.segments span {
+  display: block;
+  padding: 7px 4px;
+  border-radius: 6px;
+  font-size: 15px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.segments label:hover span { background: #8f1d1a; }
+.segments input:disabled { cursor: not-allowed; }
+.segments label:has(input:disabled) span { background: none; color: #b5706d; opacity: 0.7; }
+.segments input:checked + span { background: #ffd0cc; color: #5c0c0a; font-weight: 600; }
+.segments input:focus-visible + span { outline: 2px solid white; outline-offset: 2px; }
+
+.title-buttons {
+  display: flex;
+  gap: 12px;
+  margin-top: 28px;
+}
+
+.title-buttons.stacked {
+  flex-direction: column;
+  width: min(240px, 100%);
+}
+
+.title-buttons button {
+  flex: 1;
+  padding: 12px 6px;
+  font-size: 20px;
+  font-weight: 600;
+  white-space: nowrap;
+  background: #1c2028;
+}
+.title-buttons button:hover { background: #2d3440; }
+
+/* Greyed out: the maze settings no longer match the paused game. */
+.title-buttons button:disabled {
+  background: #77686a;
+  color: #b3a6a7;
+  cursor: not-allowed;
+}
+
+/* --- Level selection ----------------------------------------------------- */
+#levels-scene .menu-name { margin-bottom: 4px; }
+#levels-scene .title-buttons { width: 100%; margin-top: 18px; }
+#levels-scene .title-board { padding-top: 22px; padding-bottom: 28px; }
+
+.levels-mode {
+  margin: 0 0 14px;
+  font-size: 14px;
+  text-align: center;
+  color: #ffd0cc;
+}
+
+#level-settings { width: 100%; gap: 8px; margin-bottom: 16px; }
+
+#level-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+  width: 100%;
+}
+
+.level {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 6px 0 7px;
+  background: #74110f;
+  color: white;
+}
+.level:hover { background: #8f1d1a; }
+.level-number { font-size: 28px; font-weight: 600; line-height: 1.1; }
+.level-time { font-size: 12px; font-variant-numeric: tabular-nums; opacity: 0.75; }
+
+/* Finished levels. */
+.level.cleared { background: #ffd0cc; color: #5c0c0a; }
+.level.cleared:hover { background: #ffe3e0; }
+
+/* --- Instructions -------------------------------------------------------- */
+#instructions-scene {
+  overflow-x: hidden;
+  perspective: 1400px; /* the board tilts here too */
+}
+#instructions-board { position: relative; width: min(880px, 100%); padding: 16px 30px 22px; }
+#instructions-scene .menu-name { margin-bottom: 0; }
+#instructions-scene .title-buttons { width: min(240px, 100%); margin: 18px auto 0; }
+.try-it { margin: 0 0 12px; font-size: 15px; text-align: center; color: #ffe3e0; }
+
+/* Two columns, each read from top to bottom. One column if the window is narrow. */
+#instructions {
+  columns: 2;
+  column-gap: 28px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+#instructions li {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 84px;
+  break-inside: avoid;
+}
+
+/* Room for a picture, which is drawn on the canvas. */
+.picture { flex-shrink: 0; width: 102px; height: 68px; }
+
+#instructions-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none; /* clicks go to the Back button below it */
+}
+
+#instructions h2 { margin: 0 0 1px; font-size: 17px; line-height: 1.25; }
+#instructions p { margin: 0; font-size: 14px; line-height: 1.35; color: #ffe3e0; }
+#instructions kbd { color: #e8ecf1; }
+
+@media (max-width: 760px) {
+  #instructions-board { width: min(520px, 100%); }
+  #instructions { columns: 1; }
+}
+
+@media (max-width: 480px) {
+  #instructions-board { padding: 18px 26px; }
+  .picture { width: 78px; height: 52px; }
+  #level-grid { gap: 6px; }
+  .level-time { font-size: 11px; }
+  .title-board { padding: 22px 18px; border-width: 10px; }
+  .title-front .game-name { font-size: 40px; }
+  .title-buttons { gap: 8px; flex-wrap: wrap; }
+  .title-buttons button { font-size: 17px; }
+  .setting { display: block; }
+  .setting legend { float: none; width: auto; margin-bottom: 5px; line-height: normal; }
+}
+
+/* --- Game screen --------------------------------------------------------- */
+.app {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+/* --- Top bar ------------------------------------------------------------- */
+.hud {
+  width: var(--board-size);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+h1 {
+  margin: 0;
+  font-size: 24px;
+  letter-spacing: 0.04em;
+}
+
+/* Which level this is, and the settings it's played with. */
+.playing { min-width: 0; }
+#game-mode { margin: 2px 0 0; font-size: 12px; opacity: 0.7; }
+
+.stats { display: flex; gap: 20px; }
+
+.stat {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  font-variant-numeric: tabular-nums;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.stat .label {
+  font-size: 11px;
+  font-weight: 400;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  opacity: 0.6;
+}
+
+/* --- Board --------------------------------------------------------------- */
+/* Board size: as big as possible, but always fully visible on screen. */
+:root { --board-size: min(572px, calc(100vh - 200px), 94vw); }
+
+/* Smaller mazes use a smaller share of that (set by setupCanvas in game.js). */
+#stage {
+  --shown: calc(var(--board-size) * var(--board-share, 1));
+  position: relative;
+  width: var(--shown);
+  height: var(--shown);
+  perspective: 1400px; /* gives the tilt its 3D depth */
+}
+
+#tilt-board {
+  width: 100%;
+  height: 100%;
+  border-radius: 18px;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+  will-change: transform;
+}
+
+/* A triangle board has no corners to round: the canvas draws its outline, and its shadow
+   follows that outline. */
+#stage.triangle #tilt-board {
+  border-radius: 0;
+  box-shadow: none;
+  filter: drop-shadow(0 8px 20px rgba(0, 0, 0, 0.55));
+}
+
+#stage.circle #tilt-board { border-radius: 50%; }
+
+#board {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* --- Win message --------------------------------------------------------- */
+#overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  background: rgba(10, 12, 16, 0.55);
+  border-radius: 18px;
+  animation: fade-in 0.25s ease-out;
+}
+
+#overlay.hidden { display: none; }
+
+.card {
+  flex-shrink: 0; /* on a small board the card sticks out past the edges */
+  background: #f7f8fa;
+  color: #1c2028;
+  padding: 26px 40px;
+  border-radius: 14px;
+  text-align: center;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+}
+
+.card h2 { margin: 0 0 8px; font-size: 28px; }
+.card p { margin: 4px 0; }
+.win-time { font-size: 18px; font-variant-numeric: tabular-nums; }
+.win-best { color: #c0392b; font-weight: 600; min-height: 1.2em; }
+.card-buttons { display: flex; justify-content: center; gap: 8px; margin: 12px 0 8px; }
+.hint { font-size: 12px; opacity: 0.6; }
+
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* --- Bottom bar ---------------------------------------------------------- */
+.controls {
+  width: var(--board-size);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 13px;
+  opacity: 0.9;
+}
+
+.button-row {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+}
+
+.hint-line { margin: 0; text-align: center; opacity: 0.8; }
+
+kbd {
+  display: inline-block;
+  min-width: 20px;
+  padding: 1px 5px;
+  border: 1px solid #5b6472;
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: #252b35;
+  font-family: inherit;
+  font-size: 12px;
+  text-align: center;
+  margin-right: 2px;
+}
+
+button {
+  font: inherit;
+  font-size: 14px;
+  padding: 7px 14px;
+  border: none;
+  border-radius: 8px;
+  background: #d42f2b;
+  color: white;
+  cursor: pointer;
+}
+
+button:hover { background: #e5453f; }
+
+button:focus-visible { outline: 2px solid white; outline-offset: 2px; }
+.card button:focus-visible { outline-color: #1c2028; }
+
+.secondary { background: #3a4250; }
+.secondary:hover { background: #4a5465; }
+
+.outline {
+  background: transparent;
+  border: 1px solid #5b6472;
+}
+.outline:hover { background: #2a313c; }
