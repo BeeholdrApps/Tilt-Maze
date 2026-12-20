@@ -8,6 +8,8 @@
 //   walls: for each layer, the walls as 1 (wall) and 0 (open), row by row. h and v
 //          mean the same as in maze.js.
 //   goal:  the cell of the finish, as row,column (the start is always 0,0)
+//   gates, buttons: rotating wall sections and the pads for them, only in some levels (see
+//          gates.js)
 //   holes: two layers only. Each is row,column,side, on layer 1. The side is the wall
 //          the hole is up against.
 //   powerUps: the Wrecking Balls. Each has its place (at) as layer (1 or 2),row,column, and
@@ -55,7 +57,12 @@ function currentLevels() {
 // Gives a level (counted from 1) in the same form as a random maze (see game.js).
 function readLevel(number) {
   const level = currentLevels()[number - 1];
-  if (settings.shape !== 'square') return readShapeLevel(level);
+  if (settings.shape !== 'square') {
+    const world = readShapeLevel(level);
+    // Every other triangle level with one layer has one-way flaps (see triangle-obstacles.js).
+    if (settings.shape === 'triangle' && world.mazes.length === 1 && number % 2 === 0) addFlaps(world);
+    return world;
+  }
   const list = (text) => text.split(' ').filter(Boolean).map((item) => item.split(','));
   const wallRows = (text) => text.split(' ').map((row) => [...row].map((c) => c === '1'));
   const cell = (text) => ({ r: Number(text.split(',')[0]), c: Number(text.split(',')[1]) });
@@ -70,6 +77,9 @@ function readLevel(number) {
     }),
     start: { r: 0, c: 0 },
     goal: cell(level.goal),
+    gates: level.gates && list(level.gates).map(([gx, gy, arms, turn, color]) => (
+      { gx: Number(gx), gy: Number(gy), arms, turn: Number(turn), color: Number(color) })),
+    buttons: level.gates && list(level.buttons).map(([r, c, way, color]) => ({ r: Number(r), c: Number(c), way, color: Number(color) })),
     portals: list(level.holes).map(spot),
     powerUps: (level.powerUps || []).map(({ at, walls, seconds }) => {
       const [layer, r, c] = at.split(',').map(Number);
@@ -147,7 +157,9 @@ function readShapeLevel(level) {
         }),
       };
     }),
-    obstacles: level[settings.obstacles].map(({ pins, bumps, pits }) => ({
+    spin: level.spin && { ring: Number(level.spin.split(',')[0]), dir: Number(level.spin.split(',')[1]) },
+    obstacles: level[settings.obstacles].map(({ pins, bumps, pits, sticky }) => ({
+      sticky: list(sticky || '').map(([r, a1, a2]) => ({ r, a1, a2 })),
       pins: list(pins).map(point),
       bumps: list(bumps).map((b) => ({ ends: [point(b.slice(0, 4)), point(b.slice(4))] })),
       pits: list(pits).map(([x, y]) => ({ x, y })),
@@ -163,7 +175,8 @@ function shapeLevelText(shape, world, sets) {
   const point = (p) => [n(p.x), n(p.y), n(p.nx), n(p.ny)].join();
   const layer = (o) => `{ pins: '${o.pins.map(point).join(' ')}', ` +
     `bumps: '${o.bumps.map((b) => b.ends.map(point).join()).join(' ')}', ` +
-    `pits: '${o.pits.map((p) => [n(p.x), n(p.y)].join()).join(' ')}' }`;
+    `pits: '${o.pits.map((p) => [n(p.x), n(p.y)].join()).join(' ')}'` +
+    (o.sticky && o.sticky.length ? `, sticky: '${o.sticky.map((s) => [n(s.r), n(s.a1), n(s.a2)].join()).join(' ')}'` : '') + ' }';
   const wall = (p, w) => Math.min(w.a, w.b) + '-' + Math.max(w.a, w.b) + (w.layer === p.layer ? '' : ',' + (w.layer + 1));
   const powerUps = (world.powerUps || []).map((p) => `{ at: '${p.layer + 1},${p.id}', walls: '${p.walls.map((w) => wall(p, w)).join(' ')}'` +
     (p.seconds ? `, seconds: ${p.seconds}` : '') + ' }');
@@ -172,6 +185,7 @@ function shapeLevelText(shape, world, sets) {
     `      goal: ${world.goal},\n` +
     `      holes: '${world.portals.map((p) => [p.cell1, p.cell2, p.side].join()).join(' ')}',\n` +
     (powerUps.length ? `      powerUps: [${powerUps.join(', ')}],\n` : '') +
+    (world.spin ? `      spin: '${world.spin.ring},${world.spin.dir}',\n` : '') +
     ['easy', 'normal', 'hard'].map((d) => `      ${d}: [\n` + sets[d].map((o) => '        ' + layer(o) + ',\n').join('') + '      ],\n').join('') +
     '    },\n';
 }

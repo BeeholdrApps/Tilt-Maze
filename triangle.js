@@ -1,10 +1,9 @@
-// =============================================================================
+﻿// =============================================================================
 // triangle.js — the triangle-shaped maze: its grid, random mazes with one layer, and
 // mazes with two. Everything is inside TRIANGLE, so none of its names clash with the
 // square maze's files. game.js uses what's listed at the end.
 //
-// It started as the prototype in ../tilt-maze-triangle. maze.js and layers.js from there
-// are below, one after the other.
+// It has two parts, one after the other: one layer, then two.
 // =============================================================================
 'use strict';
 

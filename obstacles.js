@@ -320,6 +320,25 @@ function placeObstacles(maze, options, amount, pitShare) {
 
   return { pins, bumps, pits };
 
+  // Does the ball ever need to get from cell a past the line to cell b? Not if one side of it has
+  // none of the start, the goal and the holes (maze.avoid), and there's no other way round.
+  function needPass(a, b) {
+    const seen = new Set([a.join()]);
+    const queue = [a];
+    for (const [r, c] of queue) {
+      for (const [dir, dr, dc] of [['up', -1, 0], ['down', 1, 0], ['left', 0, -1], ['right', 0, 1]]) {
+        const next = [r + dr, c + dc];
+        if (seen.has(next.join()) || !canMove(maze, r, c, dir)) continue;
+        if (r === a[0] && c === a[1] && next.join() === b.join()) continue; // not across the line itself
+        seen.add(next.join());
+        queue.push(next);
+      }
+    }
+    if (seen.has(b.join())) return true; // there's another way round
+    const here = [...maze.avoid].filter((cell) => seen.has(cell)).length;
+    return here > 0 && here < maze.avoid.size;
+  }
+
   // Every spot between two neighbouring cells of a run, with which side walls
   // are solid there (a pin needs a solid wall on both cells to attach to).
   function spotsInRun(run) {
@@ -338,9 +357,11 @@ function placeObstacles(maze, options, amount, pitShare) {
         if (maze.v[k - 1][fixed] && maze.v[k][fixed]) sides.push({ side: 0, gx: fixed, gy: k, dir: 'right' });
         if (maze.v[k - 1][fixed + 1] && maze.v[k][fixed + 1]) sides.push({ side: 1, gx: fixed + 1, gy: k, dir: 'left' });
       }
+      // No pins where they'd do nothing: partway down a dead end that leads to nothing.
+      const useful = needPass(cellA, cellB);
       spots.push({
         k,
-        sides,
+        sides: useful ? sides : [],
         key: lineKey(k),
         nextKeys: [lineKey(k - 1), lineKey(k + 1)], // the lines one cell before and after
         specialCells: [cellA, cellB].filter((cell) => isSpecial(...cell)).map((cell) => cell.join()),

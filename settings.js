@@ -3,7 +3,7 @@
 //
 // SETTING_LIST describes each row of buttons. The rest of this file builds the
 // rows and remembers what the player picked. The game reads the current
-// choices from `settings`, for example settings.tiltMode.
+// choices from `settings`, for example settings.controls.
 // =============================================================================
 'use strict';
 
@@ -29,9 +29,12 @@ const SHAPES = {
 const MAZE_SIZES = [...new Set(Object.values(SHAPES).flatMap((s) => s.sizes))].sort((a, b) => a - b);
 const currentShape = () => SHAPES[settings.shape];
 
+// Phone tilt needs a touch screen with a motion sensor, and a secure (https) web address.
+const phoneTiltPossible = () => window.isSecureContext && 'DeviceOrientationEvent' in window &&
+  window.matchMedia('(pointer: coarse)').matches;
+
 // An option's `about` text (if it has one) shows below the buttons while it's picked.
 // needsNewGame: changing this setting means a paused game can't be resumed.
-// addOn: an extra on/off button beside the others, which works with any of them.
 const SETTING_LIST = [
   {
     id: 'shape', // shown as a row of pictures (see buildShapePicker)
@@ -69,27 +72,28 @@ const SETTING_LIST = [
     default: 'normal',
   },
   {
-    id: 'tiltMode', // see "Tilt modes" in game.js
-    label: 'Tilt',
+    id: 'controls', // see controls.js. The arrow keys work with either one
+    label: 'Controls',
     options: [
-      { value: 'hold', text: 'HOLD', about: 'Hold the arrow keys to tilt in that direction. The tilt resets on release.' },
-      { value: 'tap', text: 'TAP', about: 'Tap the arrow keys to tilt. The tilt remains on release.' },
+      { value: 'drag', text: 'Drag', about: 'Drag on the screen to tilt the board. Let go and it settles back.' },
+      { value: 'phone', text: 'Phone tilt', about: 'Tilt your phone to tilt the board. Tap the screen to re-center.' },
     ],
-    default: 'hold',
-    addOn: {
-      id: 'shuffle', // mixes up the arrow keys, in either tilt mode
-      text: 'SHUFFLE',
-      about: 'tilt directions are randomized on restart and layer change.', // shows as "HOLD + tilt directions..."
-      options: [{ value: 'off' }, { value: 'on' }],
-      default: 'off',
-    },
+    default: 'drag',
+  },
+  {
+    id: 'sound', // see sound.js
+    label: 'Sound',
+    options: [
+      { value: 'on', text: 'On' },
+      { value: 'off', text: 'Off' },
+    ],
+    default: 'on',
   },
 ];
 
-// Layers used to be called levels, the tilt modes had other names, and SHUFFLE used to
-// be a tilt mode of its own (it worked like HOLD). This moves anything saved the old way
-// to the new one, so best times aren't lost. Safe to delete once everyone who played an
-// old version has opened this one.
+// Layers used to be called levels. This moves anything saved the old way to the new one, so
+// best times aren't lost. Safe to delete once everyone who played an old version has opened
+// this one.
 try {
   for (const [oldKey, newKey] of [
     ['tiltMaze.levelCount', 'tiltMaze.layerCount'],
@@ -101,31 +105,14 @@ try {
     if (localStorage.getItem(newKey) === null) localStorage.setItem(newKey, saved);
     localStorage.removeItem(oldKey);
   }
-
-  const newTiltNames = { return: 'hold', stay: 'tap', tipsy: 'shuffle' };
-  const oldTilt = localStorage.getItem('tiltMaze.tiltMode');
-  const savedTilt = newTiltNames[oldTilt] || oldTilt;
-  if (savedTilt === 'shuffle') {
-    localStorage.setItem('tiltMaze.tiltMode', 'hold');
-    localStorage.setItem('tiltMaze.shuffle', 'on');
-  } else if (savedTilt !== oldTilt) {
-    localStorage.setItem('tiltMaze.tiltMode', savedTilt);
-  }
-  for (const oldKey of Object.keys(localStorage)) {
-    const match = oldKey.match(/^(tiltMaze\.best\..*\.)(stay|tipsy)$/);
-    if (!match) continue;
-    const newKey = match[1] + newTiltNames[match[2]];
-    if (localStorage.getItem(newKey) === null) localStorage.setItem(newKey, localStorage.getItem(oldKey));
-    localStorage.removeItem(oldKey);
-  }
 } catch (e) { /* storage unavailable */ }
 
 // The current choices, by id. Every value is text, so use Number() for sizes.
 const settings = {};
 for (const s of SETTING_LIST) {
   settings[s.id] = loadSetting(s);
-  if (s.addOn) settings[s.addOn.id] = loadSetting(s.addOn);
 }
+if (!phoneTiltPossible()) settings.controls = 'drag';
 fitToShape();
 
 // Greys out the choices that don't go with the others. Returns the reason, or '' if the
@@ -135,6 +122,7 @@ fitToShape();
 //     is greyed out while the other is picked.
 function whyUnavailable(id, value) {
   const s = currentShape();
+  if (id === 'controls' && value === 'phone' && !phoneTiltPossible()) return 'Phone tilt needs a phone, and the game on an https web address';
   if (id === 'mazeSize' && !s.sizes.includes(Number(value))) {
     const odd = s.sizes.every((n) => n % 2 === 1); // the circle: a goal cell in the middle
     return s.sizes.length === 1 ? s.name + ' mazes come in size ' + s.sizes[0]
@@ -193,14 +181,10 @@ function updateChecked() {
 }
 
 // Shows the explanation of the picked option, for the settings that have them.
-// With the add-on switched on, it's "<picked option> + <what the add-on does>".
 function updateAbout() {
   for (const s of SETTING_LIST) {
     const about = document.getElementById('about-' + s.id);
-    if (!about) continue;
-    const picked = s.options.find((o) => o.value === settings[s.id]);
-    const addOnIsOn = s.addOn && settings[s.addOn.id] === 'on';
-    about.textContent = addOnIsOn ? picked.text + ' + ' + s.addOn.about : picked.about;
+    if (about) about.textContent = s.options.find((o) => o.value === settings[s.id]).about;
   }
 }
 
@@ -219,8 +203,8 @@ function mazeSettingsKey() {
   return SETTING_LIST.filter((s) => s.needsNewGame).map((s) => s.id + '=' + settings[s.id]).join(' ');
 }
 
-// One button in a bar. type is 'radio' (pick one of the bar) or 'checkbox' (on/off).
-// `group` is the screen it's on, so that the same setting on two screens doesn't get mixed up.
+// One button in a bar. `group` is the screen it's on, so that the same setting on two screens
+// doesn't get mixed up.
 function buildSegment(type, group, id, value, text, onChange) {
   const segment = document.createElement('label');
   const input = document.createElement('input');
@@ -243,8 +227,8 @@ function buildBar(...segments) {
   return bar;
 }
 
-// The current choices in words, such as "10 × 10 · 2 layers · Normal · HOLD + SHUFFLE", or
-// "Triangle 10 · 2 layers · Normal · HOLD". Or just the last part, which is all the level selection
+// The current choices in words, such as "10 × 10 · 2 layers · Normal", or
+// "Triangle 10 · 2 layers · Normal". Or just the last part, which is all the level selection
 // needs to say.
 function settingsText(short = false) {
   const text = (id) => SETTING_LIST.find((s) => s.id === id).options.find((o) => o.value === settings[id]).text;
@@ -256,12 +240,10 @@ function settingsText(short = false) {
   return [
     ...(short ? [] : maze),
     text('obstacles'),
-    text('tiltMode') + (settings.shuffle === 'on' ? ' + SHUFFLE' : ''),
   ].join(' · ');
 }
 
-// Each row is a group of radio buttons, styled as one segmented bar. An add-on gets a
-// bar of its own beside it, to show that it can be combined with any of the others.
+// Each row is a group of radio buttons, styled as one segmented bar.
 // `list` has the settings to show in this container.
 function buildSettingRows(container, list) {
   for (const s of list) {
@@ -280,12 +262,6 @@ function buildSettingRows(container, list) {
     bars.className = 'bars';
     bars.append(buildBar(...s.options.map((o) =>
       buildSegment('radio', container.id, s.id, o.value, o.text, () => changeSetting(s.id, o.value)))));
-    if (s.addOn) {
-      const { id, text } = s.addOn;
-      bars.append(buildBar(
-        buildSegment('checkbox', container.id, id, 'on', text, (input) => changeSetting(id, input.checked ? 'on' : 'off'))));
-    }
-
     const choices = document.createElement('div');
     choices.className = 'choices';
     choices.append(bars);

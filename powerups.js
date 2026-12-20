@@ -5,10 +5,8 @@
 // end of branches that lead nowhere, and in the parts of layer 2 that don't lead to the
 // finish. What a power-up does is in game.js.
 //
-// With two layers there are two versions, to find out which one plays better:
-//   same layer (Level 1): power-ups are always on layer 2, and crack walls on their own layer
-//   any layer (Level 2):  power-ups and the walls they crack can each be on either layer
-// `powerUpAnyLayer` in CONFIG picks the version for random mazes.
+// With two layers, power-ups and the walls they crack can each be on either layer. That's
+// what the levels use. `powerUpAnyLayer: false` keeps them on layer 2 (an earlier version).
 //
 // The levels have their power-ups saved in level-data.js. This is for random mazes, and
 // for building new levels.
@@ -225,11 +223,16 @@ function placeShapePowerUps(world, shape, size, options) {
     if (!picked.every((p) => p.layer !== spot.layer ||
       Math.hypot(middle(p).x - middle(spot).x, middle(p).y - middle(spot).y) >= size / 2)) continue;
     const powerUp = { layer: spot.layer, id: spot.id, walls: [] };
-    for (const [least, share] of [[4, 0.7], [2, 0.55], [2, 0.35]]) {
-      powerUp.walls = findShapeShortcuts(world, shape, size, powerUp, picked.flatMap((q) => q.walls), options, least, share);
-      if (powerUp.walls.length) break;
-    }
-    if (powerUp.walls.length) picked.push(powerUp);
+    // In hallway widths, as findShapeShortcuts measures. The rules are those of pickWalls.
+    const route = shortest * shape.stepLength;
+    const least = Math.max(6, route * WALL_SAVES);
+    powerUp.walls = findShapeShortcuts(world, shape, size, powerUp, picked.flatMap((q) => q.walls), options, least, LEAST_LEFT);
+    if (!powerUp.walls.length) continue;
+    powerUp.walls.forEach((w) => setOpen(world.mazes[w.layer], w.a, w.b, true));
+    const trip = shapeSteps(world, { layer: 0, id: world.start })[powerUp.layer][powerUp.id] +
+      shapeSteps(world, powerUp)[0][world.goal];
+    powerUp.walls.forEach((w) => setOpen(world.mazes[w.layer], w.a, w.b, false));
+    if (trip <= shortest * MOST_LEFT) picked.push(powerUp);
   }
   return picked;
 }
@@ -318,7 +321,7 @@ function findShapeShortcuts(world, shape, size, powerUp, used, options, least, s
           const trip = tripNow();
           setOpen(m, a, b, false);
           if ((before - trip) * step < least || trip < route * share) continue; // too little or too much of a shortcut
-          const score = Math.abs(trip / route - 0.85) + away * 0.01;
+          const score = Math.abs(trip / route - AIM_LEFT) + away * 0.01;
           if (best && score >= best.score) continue;
           if (picked.length) {
             // A real shortcut by itself too, not only together with the walls picked before it.
@@ -360,19 +363,27 @@ function cellsBeside({ orient, line, cell }) {
   return orient === 'h' ? [{ r: line - 1, c: cell }, { r: line, c: cell }] : [{ r: cell, c: line - 1 }, { r: cell, c: line }];
 }
 
+// A breakable wall has to matter. Each one, by itself, saves at least this much of the normal route...
+const WALL_SAVES = 0.2;
+const wallMustSave = (route) => Math.max(6, Math.ceil(route * WALL_SAVES)); // (and never under 6 steps)
+const MOST_LEFT = 0.75; // ...fetching the power-up and breaking its walls leaves at most this share of the route,
+const LEAST_LEFT = 0.35; // and at least this share, so there's still a maze to play
+const AIM_LEFT = 0.55;  // the share it aims for
+
 // Picks the walls that a power-up cracks, on its own layer unless `options.powerUpAnyLayer`
 // is on. A wall on the other layer is always just one hole or pad away.
-// They're shortcuts: breaking through makes up for the detour, so that fetching the power-up and using its walls is
-// a bit shorter than the normal route. But they never skip most of the maze.
-// Tiny mazes may have no such wall. Then a smaller or bigger shortcut will do, but it always
-// saves at least 2 steps; a spot with no such wall gets none (and isn't used). Never a side of
-// the power-up's own cell. `used` are the walls of the other power-ups.
+// They're big shortcuts, as set by the rules above. A spot with no such wall gets none (and isn't
+// used). Never a side of the power-up's own cell. `used` are the walls of the other power-ups.
 function pickWalls(world, powerUp, used, options) {
-  for (const [least, share] of [[4, 0.7], [2, 0.55], [2, 0.35]]) {
-    const walls = findShortcuts(world, powerUp, used, options, least, share);
-    if (walls.length) return walls;
-  }
-  return [];
+  const route = stepsInWorld(world, { layer: 0, ...world.start })[0][world.goal.r][world.goal.c];
+  const walls = findShortcuts(world, powerUp, used, options, wallMustSave(route), LEAST_LEFT);
+  if (!walls.length) return [];
+  // With its walls broken, fetching it has to pay off in a big way, detour included.
+  walls.forEach((w) => putWall(world.mazes[w.layer], w, false));
+  const trip = stepsInWorld(world, { layer: 0, ...world.start })[powerUp.layer][powerUp.r][powerUp.c] +
+    stepsInWorld(world, powerUp)[0][world.goal.r][world.goal.c];
+  walls.forEach((w) => putWall(world.mazes[w.layer], w, true));
+  return trip <= route * MOST_LEFT ? walls : [];
 }
 
 // least: the fewest steps that each wall has to save
@@ -422,7 +433,7 @@ function findShortcuts(world, powerUp, used, options, least, share) {
       const trip = tripNow();
       putWall(m, wall, true);
       if (before - trip < least || trip < route * share) continue; // too little or too much of a shortcut
-      const score = Math.abs(trip / route - 0.85) + away * 0.01;
+      const score = Math.abs(trip / route - AIM_LEFT) + away * 0.01;
       if (best && score >= best.score) continue;
       if (picked.length) {
         // A real shortcut by itself too, not only together with the walls picked before it.

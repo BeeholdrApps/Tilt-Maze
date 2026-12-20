@@ -1,4 +1,4 @@
-// =============================================================================
+﻿// =============================================================================
 // game.js — the tilt maze game: input, tilting, ball physics, and drawing.
 //
 // How it works, in short:
@@ -106,11 +106,10 @@ const CONFIG = {
   powerUpTimePerStep: 0.5, // extra seconds for each cell it's away from the route, after the
   powerUpFreeSteps: 3,     // first 3. So going all the way down a long branch is worth it
   powerUpCount: { 4: 1, 5: 1, 6: 1, 7: 2, 8: 2, 9: 2, 10: 2 }, // (random mazes only: levels have theirs saved)
-  powerUpsInRandomMazes: false, // still being tried out, in Levels 1 and 2 of each kind of maze
-  powerUpsInNewShapes: false, // the same for random triangle and circle mazes (they're in their
-                       // Levels 1 and 2, as in the square)
-  powerUpAnyLayer: false, // (random mazes only) false = power-ups are on layer 2 and crack walls there, as in
-                       // Level 1. true = they and their walls can each be on either layer, as in Level 2
+  powerUpsInRandomMazes: false, // only some levels of the bigger mazes have them (see level-data.js)
+  powerUpsInNewShapes: false, // the same for random triangle and circle mazes
+  powerUpAnyLayer: true, // (random mazes only) true = power-ups and their walls can each be on either
+                       // layer, as in the levels. false = power-ups are on layer 2 and crack walls there
   powerUpEase: 0.5,    // share of their strength that bumps and pitfalls keep (1 = no help)
   powerUpSpeed: 1.25,  // how much faster the ball picks up speed, so it feels heavier (1 = no change)
   // Picking up a power-up also cracks the walls that belong to it, and the wrecking ball can
@@ -126,17 +125,11 @@ const CONFIG = {
 
   maxTilt: 10,         // degrees: the most the board can tilt
 
-  // Tilt modes (picked in the settings menu, see settings.js):
-  //   'hold' = the board springs back toward level when you let go of the keys
-  //   'tap'  = keys move the board's tilt, and it stays where you leave it.
-  //            To level it, tilt the opposite way.
-  // Shuffle can be switched on with either one. It mixes up the arrow keys. You can
-  // learn them, but they're mixed up again when the ball changes layers, when you
-  // restart, and in a new maze.
-  tapTiltSpeed: 45,   // 'tap' mode: degrees per second the tilt changes while a key is held
-  tapTiltResponsiveness: 14, // 'tap' mode's own spring. The tilt already ramps
-                              // steadily, so it uses a quicker spring than 'hold'
-                              // mode. That way both modes reach full tilt equally fast.
+  // How fast the ball moves, for each choice of the Obstacles setting (1 = the standard speed).
+  // Bumps, pitfalls and walls slow down or speed up with it, so they behave the same.
+  ballSpeed: { easy: 0.85, normal: 1, hard: 1.15 },
+  circleBallSpeed: 0.85, // circle mazes are slower still (this times the above): their curved
+                         // walls keep the ball rolling, which makes it harder to control
 
   // Tilt motion works like a spring, so it eases in and out smoothly.
   tiltResponsiveness: 6, // higher = board reacts faster (try 4 to 10)
@@ -208,6 +201,7 @@ const gameNameEl = document.getElementById('game-name');
 const gameModeEl = document.getElementById('game-mode');
 const newBtn = document.getElementById('new-btn');
 const newHint = document.getElementById('new-hint');
+const touchHintEl = document.getElementById('touch-hint');
 const nextBtn = document.getElementById('next-btn');
 const nextHint = document.getElementById('next-hint');
 const resumeBtn = document.getElementById('resume-btn');
@@ -230,9 +224,12 @@ let boardH = boardW;
 let boardShape = 'square'; // the shape of the maze being played
 
 // Places the obstacles on every layer of a new maze, for a choice of the Obstacles setting.
+// Square mazes have pins and bumps but no pitfalls, so they get more of those two.
 function obstaclesFor(mazes, difficulty) {
-  return mazes.map((m) => placeObstacles(m, CONFIG, obstacleAmountFor(m.size ** 2, difficulty),
-    mazes.length === 1 ? 1 : CONFIG.twoLayerPitShare));
+  return mazes.map((m) => {
+    const amount = obstacleAmountFor(m.size ** 2, difficulty);
+    return placeObstacles(m, CONFIG, { ...amount, pins: amount.pins * 1.4, bumps: amount.bumps * 1.2 }, 0);
+  });
 }
 
 // The same for a triangle or circle maze. `hallways` comes from triangle.js or circle.js.
@@ -258,8 +255,6 @@ function obstacleAmountFor(area, difficulty) {
 function bestKey(level) {
   return 'tiltMaze.best.layers.' + mazeName() +
     (settings.obstacles === 'normal' ? '' : '.' + settings.obstacles) +
-    (settings.tiltMode === 'hold' ? '' : '.' + settings.tiltMode) +
-    (settings.shuffle === 'on' ? '.shuffle' : '') +
     (level === null ? '' : '.level' + level);
 }
 
@@ -269,7 +264,7 @@ function bestKey(level) {
 let scene = 'title';   // which screen is showing: 'title', 'instructions', 'menu' (settings), 'levels' or 'game'
 let currentLevel = null; // the level being played, counted from 1 (null = a random maze)
 let gameMazeKey = null; // the maze settings the current game was started with (null = no game yet)
-let paused = null;     // set while a game waits behind another screen: { at, tiltMode, shuffle }
+let paused = null;     // set while a game waits behind another screen: { at }
 let layers = [];       // per layer: { size, origin, walls, bumps, colors }
 let layer = 0;         // which layer the ball is on (0 = layer 1, 1 = layer 2)
 let walls = [];        // current layer: rectangles the ball collides with (walls + pins)
@@ -294,17 +289,11 @@ const tilt = { x: 0, y: 0 };
 const tiltVelocity = { x: 0, y: 0 }; // degrees per second, for the spring motion
 let lastTiltDir = { x: 0, y: 0 };     // direction of the last key(s) pressed, length 1
 
-// 'tap' mode: the tilt the board holds when no key is pressed.
-const heldTilt = { x: 0, y: 0 };
-
 // Random starting points for the hand wobble, so each game wobbles differently.
 const wobblePhase = Array.from({ length: 4 }, () => Math.random() * Math.PI * 2);
 let wobbleTime = 0;
 
-const keysDown = new Map(); // the arrow keys being held -> the way each one tilts the board
-
-// Which way each arrow key really tilts. Only mixed up with shuffle on.
-const keyDirections = { up: 'up', down: 'down', left: 'left', right: 'right' };
+const keysDown = new Set(); // the ways the arrow keys being held tilt the board
 
 // phase: 'ready' (waiting for first key), 'playing', 'teleporting' (between layers), 'won'
 let phase = 'ready';
@@ -320,14 +309,14 @@ function setGameAside() {
     layers, layer, walls, bumps, pits, powerUps, power, shards, sparks, waitingSparks, portals,
     disarmed, teleport, goalZone, ball, startPos, lastTiltDir, phase, boardShape,
   };
-  const angles = [tilt, tiltVelocity, heldTilt].map((angle) => ({ ...angle }));
+  const angles = [tilt, tiltVelocity].map((angle) => ({ ...angle }));
   boardShape = 'square';
   return () => {
     ({
       layers, layer, walls, bumps, pits, powerUps, power, shards, sparks, waitingSparks, portals,
       disarmed, teleport, goalZone, ball, startPos, lastTiltDir, phase, boardShape,
     } = saved);
-    [tilt, tiltVelocity, heldTilt].forEach((angle, i) => Object.assign(angle, angles[i]));
+    [tilt, tiltVelocity].forEach((angle, i) => Object.assign(angle, angles[i]));
     setupCanvas(); // in case the window was resized in the meantime
   };
 }
@@ -350,7 +339,7 @@ function setupCanvas() {
   // A triangle is wider than it's high, so it can be wider than a square board. (The square's
   // size is set in style.css.)
   stage.classList.toggle('triangle', triangle);
-  stage.style.width = triangle ? `calc(min(780px, 96vw, (100vh - 200px) * ${boardW / boardH}) * ${share})` : '';
+  stage.style.width = triangle ? `calc(min(var(--wide-max, 780px), 96vw, var(--room, (100vh - 200px)) * ${boardW / boardH}) * ${share})` : '';
   stage.style.height = triangle ? 'auto' : '';
   stage.style.aspectRatio = triangle ? boardW + ' / ' + boardH : '';
 
@@ -482,7 +471,7 @@ function buildShapeObstacles(obstacles, o) {
     return ridge(p.x + u.x * inA, p.y + u.y * inA, q.x - u.x * inB, q.y - u.y * inB);
   });
   const pits = obstacles.pits.map((p) => ({ ...px(p), radius: CONFIG.pitRadius, ball: 'out' }));
-  return { pins, bumps, pits };
+  return { pins, bumps, pits, sticky: buildSticky(obstacles.sticky, o) };
 }
 
 // Pitfalls in pixels. Every power-up sits in one too, in the middle of its cell. If there
@@ -540,6 +529,7 @@ function buildBoard(world) {
       colors: CONFIG.layerColors[i],
     };
   });
+  if (world.gates) buildGates(layers[0], world.gates, world.buttons); // (see gates.js)
 
   // Portals are placed by layer 1 cell. Thanks to the lined-up grids, the
   // same pixel spot is also inside the right cell of layer 2.
@@ -632,10 +622,13 @@ function buildTriangleBoard(world) {
       return { x1: a.x, y1: a.y, x2: b.x, y2: b.y };
     });
     const wholeWalls = toPixels(m.walls);
-    const { pins, bumps, pits } = buildShapeObstacles(world.obstacles[index], tip);
+    // Bumpers and movable walls (see triangle-obstacles.js): no pins, bumps or pitfalls here.
+    const flaps = index === 0 && world.flaps ? buildFlaps(m, world.flaps, tip) : [];
+    const pins = buildBumpers(world, index, tip);
+    const fixed = pins.concat(flaps, buildTurnstiles(world, index, tip)); // what stays when the walls are rebuilt
     return {
-      size: m.size, maze: m, pt, wholeWalls, pins, cracked: [], walls: wholeWalls.concat(pins),
-      bumps, pits: pits.concat(powerUpPits(world, index, TRIANGLE, tip)), colors: CONFIG.layerColors[index],
+      size: m.size, maze: m, pt, wholeWalls, pins: fixed, cracked: [], walls: wholeWalls.concat(fixed),
+      bumps: [], pits: powerUpPits(world, index, TRIANGLE, tip), colors: CONFIG.layerColors[index],
       shape: TRIANGLE, unitOrigin: tip, toPixels,
     };
   });
@@ -780,12 +773,17 @@ function buildCircleBoard(world) {
   });
   layers = world.mazes.map((m, index) => {
     const wholeWalls = toPixels(m.walls);
-    const { pins, bumps, pits } = buildShapeObstacles(world.obstacles[index], center);
-    return {
+    const { pins, bumps, pits, sticky } = buildShapeObstacles(world.obstacles[index], center);
+    const built = {
       size: m.size, maze: m, center, radius: m.size / 2 * s, wholeWalls, pins, cracked: [],
       walls: wholeWalls.concat(pins), bumps, pits: pits.concat(powerUpPits(world, index, CIRCLE, center)),
-      colors: CONFIG.layerColors[index], shape: CIRCLE, unitOrigin: center, toPixels,
+      colors: CONFIG.layerColors[index], shape: CIRCLE, unitOrigin: center, toPixels, sticky,
     };
+    if (world.spin && index === 0) { // (see rings.js)
+      buildSpin(built, world.spin);
+      built.walls = built.wholeWalls.concat(pins, built.spin.walls);
+    }
+    return built;
   });
   powerUps = buildShapePowerUps(world, CIRCLE, center);
 
@@ -888,8 +886,8 @@ function setLayer(index) {
 }
 
 function restart() {
-  resetKeyDirections(); // with shuffle on, restarting costs you the keys you've learned
   ball = { x: startPos.x, y: startPos.y, vx: 0, vy: 0, scale: 1 };
+  for (const L of layers) resetFlaps(L); // (see triangle-obstacles.js)
   phase = 'ready';
   elapsed = 0;
   disarmed = null;
@@ -898,7 +896,9 @@ function restart() {
     for (const p of L.pits) p.ball = 'out';
     for (const w of L.pins) w.smashed = false; // restarting puts everything back
     L.cracked = [];
-    L.walls = L.wholeWalls.concat(L.pins);
+    resetGates(L);
+    resetSpin(L);
+    L.walls = L.wholeWalls.concat(L.pins, gateRects(L), L.spin ? L.spin.walls : []);
   }
   setLayer(0);
   for (const p of powerUps) {
@@ -910,8 +910,7 @@ function restart() {
   sparks = [];
   waitingSparks = [];
   lastTiltDir = { x: 0, y: 0 };
-  heldTilt.x = 0;
-  heldTilt.y = 0;
+  releaseControls();
   overlay.classList.add('hidden');
   updateTimerText();
 }
@@ -928,6 +927,7 @@ function showScene(name) {
   instructionsScene.hidden = name !== 'instructions';
   gameScene.hidden = name !== 'game';
   keysDown.clear();
+  releaseControls();
 }
 
 // Starts a level (counted from 1), or a random maze (null), with a flat board.
@@ -960,6 +960,7 @@ function updateGameTexts() {
   const random = currentLevel === null;
   gameNameEl.textContent = random ? 'Random maze' : 'Level ' + currentLevel;
   gameModeEl.textContent = settingsText();
+  touchHintEl.textContent = settings.controls === 'phone' ? 'Tilt your phone · tap the screen to re-center' : 'Drag anywhere to tilt the board';
   newBtn.hidden = newHint.hidden = !random;
   nextBtn.textContent = random ? 'New maze' : 'Next level';
   nextBtn.hidden = !random && !hasNextLevel();
@@ -967,11 +968,17 @@ function updateGameTexts() {
     (random ? 'a new maze' : hasNextLevel() ? 'the next level' : 'the level selection');
 }
 
+// Back to the title screen. An unfinished game is paused, as with the menu.
+function openTitle() {
+  pauseGame();
+  showScene('title');
+}
+
 // Leaving an unfinished game pauses it. Everything about it (ball, speed,
 // tilt, layer) simply stays as it is, because frame() stops updating it.
 function pauseGame() {
   if (scene === 'game' && phase !== 'won') {
-    paused = { at: performance.now(), tiltMode: settings.tiltMode, shuffle: settings.shuffle };
+    paused = { at: performance.now() };
   }
 }
 
@@ -1035,25 +1042,10 @@ function resumeGame() {
   if (!canResume()) return;
   startTime += performance.now() - paused.at; // time in the menu doesn't count
 
-  // The board carries on from the tilt it was paused at. With HOLD, no
-  // keys are held now, so updateTilt() eases it back as if they were just let go.
-  // Only a change of tilt mode needs the new mode's own starting values:
-  if (settings.tiltMode !== paused.tiltMode) {
-    if (settings.tiltMode === 'tap') {
-      heldTilt.x = tilt.x; // hold the board where it is
-      heldTilt.y = tilt.y;
-    } else {
-      const len = Math.hypot(tilt.x, tilt.y); // ease back to a lean in this direction
-      lastTiltDir = len > 0 ? { x: tilt.x / len, y: tilt.y / len } : { x: 0, y: 0 };
-    }
-  }
-  // Switching between HOLD and TAP keeps the keys you've learned.
-  if (settings.shuffle !== paused.shuffle) resetKeyDirections();
-
   paused = null;
   showScene('game');
   setupCanvas(); // the window may have been resized in the meantime
-  updateGameTexts(); // the tilt mode may have changed, and each has its own best time
+  updateGameTexts(); // the controls may have changed
   updateTimerText();
 }
 
@@ -1073,25 +1065,19 @@ document.getElementById('level-settings').addEventListener('change', updateMenuB
 // -----------------------------------------------------------------------------
 const ARROWS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
 
-// Sets up the keys for a new try, a new maze, another layer, or shuffle going on or off.
-// A key that's being held keeps its direction until it's let go (see keysDown), so the
-// board never changes its mind halfway through a tilt.
-function resetKeyDirections() {
-  const keys = Object.keys(keyDirections);
-  const before = keys.map((key) => keyDirections[key]).join();
-  for (const key of keys) keyDirections[key] = key;
-  if (settings.shuffle === 'on') {
-    // Keep mixing until no key does what it says, and it's not the same mix as before.
-    do {
-      const directions = shuffle(keys);
-      keys.forEach((key, i) => { keyDirections[key] = directions[i]; });
-    } while (keys.some((key) => keyDirections[key] === key) || keys.map((key) => keyDirections[key]).join() === before);
-  }
-}
-
 // 1 if a key that tilts this way is held, otherwise 0.
 function tiltPressed(direction) {
-  return [...keysDown.values()].includes(direction) ? 1 : 0;
+  return keysDown.has(direction) ? 1 : 0;
+}
+
+// The first key press, drag or tilt of the phone sets the ball and the timer going.
+function beginPlay() {
+  if (phase !== 'ready') return;
+  if (scene === 'instructions') phase = 'playing';
+  if (scene === 'game') {
+    phase = 'playing';
+    startTime = performance.now();
+  }
 }
 
 window.addEventListener('keydown', (e) => {
@@ -1128,17 +1114,14 @@ window.addEventListener('keydown', (e) => {
   }
   if (ARROWS[e.key]) {
     e.preventDefault(); // stop the page from scrolling
-    const key = ARROWS[e.key];
-    if (!keysDown.has(key)) keysDown.set(key, keyDirections[key]); // a held key repeats this event
-    if (phase === 'ready') {
-      phase = 'playing';
-      startTime = performance.now();
-    }
+    keysDown.add(ARROWS[e.key]);
+    beginPlay();
     return;
   }
   const k = e.key.toLowerCase();
   if (k === 'r') restart();
   if (k === 'l') openLevels();
+  if (k === 'm' && !e.repeat) changeSetting('sound', settings.sound === 'on' ? 'off' : 'on');
   if (k === 'n' && currentLevel === null) startGame(null);
   if ((e.key === 'Enter' || e.key === ' ') && phase === 'won' && !onButton) {
     e.preventDefault();
@@ -1172,14 +1155,24 @@ bindButton('levels-resume-btn', resumeGame);
 bindButton('settings-btn', openMenu);
 bindButton('levels-settings-btn', openMenu);
 bindButton('menu-btn', openMenu);
+bindButton('title-btn', openTitle);
 
 // -----------------------------------------------------------------------------
 // Tilt
 // -----------------------------------------------------------------------------
 function updateTilt(dt) {
+  // How far to tilt each way, from -1 to 1. The arrow keys tilt all the way. Otherwise it's
+  // the drag or the phone (see controls.js), which can also tilt part of the way.
   let right = tiltPressed('right') - tiltPressed('left');
   let up = tiltPressed('up') - tiltPressed('down');
   // Up+Down or Left+Right cancel out on their own (1 - 1 = 0).
+  const keys = Math.hypot(right, up);
+  if (keys > 0) {
+    right /= keys; // diagonals: the total tilt never exceeds maxTilt
+    up /= keys;
+  } else {
+    ({ right, up } = pointerTilt());
+  }
 
   // Before starting and after winning, the board sits flat.
   const handHeld = phase === 'playing' || phase === 'teleporting';
@@ -1187,38 +1180,13 @@ function updateTilt(dt) {
 
   let targetX = 0;
   let targetY = 0;
-  const len = Math.hypot(right, up);
-  if (settings.tiltMode === 'tap') {
-    // While a key is held, the board travels in a straight line toward full
-    // tilt in that direction (the same place 'hold' mode aims for). This way
-    // any old tilt in another direction fades out as you turn. Letting go
-    // leaves the board wherever it has got to.
-    if (handHeld && len > 0) {
-      const aimX = (up / len) * CONFIG.maxTilt;
-      const aimY = (right / len) * CONFIG.maxTilt;
-      const dx = aimX - heldTilt.x;
-      const dy = aimY - heldTilt.y;
-      const dist = Math.hypot(dx, dy);
-      const step = CONFIG.tapTiltSpeed * dt;
-      if (dist <= step) {
-        heldTilt.x = aimX;
-        heldTilt.y = aimY;
-      } else {
-        heldTilt.x += (dx / dist) * step;
-        heldTilt.y += (dy / dist) * step;
-      }
-    }
-    if (handHeld) {
-      targetX = heldTilt.x;
-      targetY = heldTilt.y;
-    }
-  } else if (len > 0) {
-    // Diagonals: scale down so the total tilt never exceeds maxTilt.
-    targetX = (up / len) * CONFIG.maxTilt;
-    targetY = (right / len) * CONFIG.maxTilt;
-    lastTiltDir = { x: up / len, y: right / len };
+  const amount = Math.hypot(right, up);
+  if (amount > 0) {
+    targetX = up * CONFIG.maxTilt;
+    targetY = right * CONFIG.maxTilt;
+    lastTiltDir = { x: up / amount, y: right / amount };
   } else if (handHeld) {
-    // No keys: the board stays leaning slightly the way you last tilted it.
+    // Let go: the board stays leaning slightly the way you last tilted it.
     const lean = CONFIG.restTilt * CONFIG.maxTilt;
     targetX = lastTiltDir.x * lean;
     targetY = lastTiltDir.y * lean;
@@ -1241,7 +1209,7 @@ function updateTilt(dt) {
 
   // Spring motion: the board accelerates toward the target and slows down as
   // it arrives, so it eases in and out instead of moving at a constant speed.
-  const responsiveness = settings.tiltMode === 'tap' ? CONFIG.tapTiltResponsiveness : CONFIG.tiltResponsiveness;
+  const responsiveness = CONFIG.tiltResponsiveness;
   const stiffness = responsiveness * responsiveness;
   const damping = 2 * CONFIG.tiltDamping * responsiveness;
   for (const axis of ['x', 'y']) {
@@ -1264,7 +1232,14 @@ function updateTilt(dt) {
 // -----------------------------------------------------------------------------
 // Ball physics
 // -----------------------------------------------------------------------------
-function updateBall(dt) {
+// The ball's speed in the maze being played (see ballSpeed in CONFIG).
+function ballSpeed() {
+  return CONFIG.ballSpeed[settings.obstacles] * (boardShape === 'circle' ? CONFIG.circleBallSpeed : 1);
+}
+
+// `dt` is the ball's own time, which runs slower or faster with its speed. `realDt` is the real
+// time, which the Wrecking Ball counts down in.
+function updateBall(dt, realDt = dt) {
   const toRad = Math.PI / 180;
   // Acceleration from gravity on a slope: g * sin(angle).
   const gravity = CONFIG.gravity * (power ? CONFIG.powerUpSpeed : 1);
@@ -1273,7 +1248,7 @@ function updateBall(dt) {
 
   const h = dt / CONFIG.substeps;
   const friction = Math.max(0, 1 - CONFIG.rollingFriction * h);
-  updatePower(dt);
+  updatePower(realDt);
 
   for (let i = 0; i < CONFIG.substeps; i++) {
     ball.vx += ax * h;
@@ -1291,8 +1266,11 @@ function updateBall(dt) {
       }
     }
 
+    pressButtons();
     applyBumps(h);
     applyPits(h);
+    applySticky(h);
+    applyTurnstiles(h); // (see triangle-obstacles.js)
 
     ball.vx *= friction;
     ball.vy *= friction;
@@ -1315,6 +1293,7 @@ function updateBall(dt) {
       if (p.taken || p.layer !== layer) continue;
       if (Math.hypot(p.x - ball.x, p.y - ball.y) < CONFIG.powerUpRadius + CONFIG.ballRadius) {
         p.taken = true;
+        playSound('powerUp');
         startPower(p.time);
         sendSparks(p);
       }
@@ -1390,6 +1369,7 @@ function obstacleStrength() {
 // Smashes a pin or a cracked wall.
 function smash(wall) {
   wall.smashed = true;
+  playSound(wall.pin ? 'smashPin' : 'smashWall');
   throwShards(wall, wall.pin ? 7 : 22, 0.4);
   if (!wall.pin) {
     ball.vx *= CONFIG.crackWallKeep;
@@ -1486,6 +1466,7 @@ function crackWall(index, wall) {
   const square = boardShape === 'square';
   const piece = { ...wall, ...(square ? crackedRect(wall, L.origin) : shapePiece(L, wall)), cracked: true, smashed: false, flash: 1 };
   L.cracked.push(piece);
+  playSound('crack');
   if (square) {
     L.walls = buildWallRects(L.maze, L.origin, L.cracked).concat(L.cracked, L.pins);
   } else {
@@ -1501,6 +1482,8 @@ function crackWall(index, wall) {
 }
 
 function updateEffects(dt) {
+  for (const L of layers) swingGates(L, dt);
+  for (const L of layers) turnSpin(L, dt);
   for (const s of sparks) {
     s.t += dt / s.time; // 0 = where it started, 1 = there
     if (s.t < 1) continue;
@@ -1549,7 +1532,10 @@ function applyBumps(h) {
     let v = before;
 
     // Just came over the top (now on the other side than last step)? Lose some speed.
-    if (b.side && side !== b.side) v *= keep;
+    if (b.side && side !== b.side) {
+      v *= keep;
+      playSound('bump');
+    }
     b.side = side;
 
     v += side * push * h;
@@ -1582,7 +1568,7 @@ function applyPits(h) {
     const dx = ball.x - p.x;
     const dy = ball.y - p.y;
     if (Math.hypot(dx, dy) >= p.radius) { p.ball = 'out'; continue; }
-    if (p.ball === 'out') { p.ball = 'in'; p.caughtTime = 0; }
+    if (p.ball === 'out') { p.ball = 'in'; p.caughtTime = 0; playSound('pit'); }
     // Nearly stopped? Then it's caught.
     if (p.ball === 'in' && Math.hypot(ball.vx, ball.vy) < CONFIG.restingSpeed) p.ball = 'caught';
 
@@ -1627,7 +1613,8 @@ function bumpHeightAtBall() {
 function resolveCollisions() {
   let touched = false;
   for (const w of walls) {
-    if (w.smashed) continue;
+    if (w.smashed || w.turning) continue; // a turning turnstile is taking the ball through
+    if (w.flap) pushFlap(w); // (see triangle-obstacles.js)
     let cx, cy, r;
     if (w.arc) {
       // Closest point on the arc: straight out from the middle if the ball is within the arc's
@@ -1683,8 +1670,12 @@ function resolveCollisions() {
     ball.y += ny * overlap;
     touched = true;
 
+    if (w.bumper) { kickBall(w, nx, ny); continue; }
+
     // Bounce: reverse (and shrink) the part of the velocity going into the wall.
     const into = ball.vx * nx + ball.vy * ny;
+    // Only real knocks make a sound, not a ball rolling along or resting against a wall.
+    if (-into > CONFIG.restingSpeed * 2) playSound('wall', Math.min(1, -into / 300));
     if (into < 0) {
       const bounce = -into > CONFIG.restingSpeed ? CONFIG.bounce : 0;
       ball.vx -= (1 + bounce) * into * nx;
@@ -1702,6 +1693,8 @@ function resolveCollisions() {
 // the ball sitting on the matching spot.
 function startTeleport(portal) {
   phase = 'teleporting';
+  // Down a hole, or up a ramp. (The How-To board has both on one layer.)
+  playSound((portal.ramp ?? layer === 1) ? 'lift' : 'drop');
   teleport = { portal, from: { x: ball.x, y: ball.y }, t: 0, switched: false, fade: 0 };
   ball.vx = 0;
   ball.vy = 0;
@@ -1720,7 +1713,6 @@ function updateTeleport(dt) {
     if (k >= 1) {
       setLayer(1 - layer);
       shards = [];
-      resetKeyDirections(); // with shuffle on, the other layer comes with another mix
       ball.x = tp.portal.x;
       ball.y = tp.portal.y;
       disarmed = tp.portal.id; // don't bounce straight back
@@ -1739,6 +1731,7 @@ function updateTeleport(dt) {
 }
 
 function win() {
+  playSound('win');
   if (scene === 'instructions') return reachDemoGoal();
   phase = 'won';
   elapsed = performance.now() - startTime;
@@ -1804,6 +1797,7 @@ function draw() {
   const L = layers[layer];
 
   drawFrameAndFloor(L);
+  drawSpinFloor(L);
   if (layer === 0) {
     drawStartMark();
     if (goalZone.corners) drawTriangleGoal(goalZone.corners);
@@ -1818,6 +1812,9 @@ function draw() {
   drawBumps(L);
   drawPowerUps();
   drawWalls(L);
+  drawSticky(L);
+  drawButtons(L);
+  drawGates(L);
   drawCracks(L);
   drawShards(L);
 
@@ -1829,6 +1826,7 @@ function draw() {
   }
 
   drawBall();
+  if (phase !== 'teleporting') drawStickyStrings(ctx, L.sticky, ball, CONFIG.ballRadius); // (see rings.js)
   drawSparks();
   drawGlare();
 }
@@ -2065,7 +2063,7 @@ function drawWalls(L) {
   }
   // Soft shadow under the raised walls
   ctx.fillStyle = c.wallShadow;
-  const standing = L.walls.filter((w) => !w.smashed);
+  const standing = L.walls.filter((w) => !w.smashed && !w.gate); // gates.js draws those
   for (const w of standing) {
     roundedRect(w.x + 2, w.y + 3, w.w, w.h, 3);
     ctx.fill();
@@ -2085,10 +2083,10 @@ function drawWalls(L) {
 // edges, then the walls themselves on top, so there are no lines where they meet.
 function drawLineWalls(L) {
   const c = L.colors;
-  const standing = L.walls.filter((w) => !w.smashed);
+  const standing = L.walls.filter((w) => !w.smashed && !w.bumper && !w.flap && !w.turnstile); // those are drawn last
   // Pins are thinner, so they're drawn on their own, with the same look.
   const strokeWalls = (color, width) => {
-    strokeList(standing.filter((w) => !w.pin), color, width);
+    strokeList(standing.filter((w) => !w.pin && !w.spin), color, width);
     strokeList(standing.filter((w) => w.pin), color, width - CONFIG.wallThickness + CONFIG.pinThickness);
   };
   const strokeList = (list, color, width) => {
@@ -2115,7 +2113,12 @@ function drawLineWalls(L) {
   ctx.restore();
   strokeWalls(c.wallEdge, CONFIG.wallThickness);
   strokeWalls(c.wall, CONFIG.wallThickness - 2);
+  // The rotating hallway's walls are steel, to stand out (see rings.js).
+  const turning = standing.filter((w) => w.spin);
+  strokeList(turning, '#5d6b82', CONFIG.wallThickness);
+  strokeList(turning, '#c9d6ea', CONFIG.wallThickness - 3);
   ctx.lineCap = 'butt';
+  drawTriangleObstacles(L.walls);
 }
 
 // The finish of a triangle maze: the goal cell filled with black and white diamonds. Their
@@ -2365,7 +2368,7 @@ function frame(now) {
 
   updateTilt(dt);
   // The ball waits at the start until your first key press.
-  if (phase === 'playing') updateBall(dt);
+  if (phase === 'playing') updateBall(dt * ballSpeed(), dt);
   else if (phase === 'teleporting') updateTeleport(dt);
   updateEffects(dt);
 

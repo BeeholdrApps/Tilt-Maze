@@ -1,8 +1,8 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Tilt Maze</title>
   <link rel="stylesheet" href="style.css">
 </head>
@@ -10,8 +10,10 @@
   <!-- Scene 1: the title screen. Only one scene is shown at a time (see showScene in game.js) -->
   <main id="title-scene" class="board-scene">
     <div class="title-board title-front">
-      <h1 class="game-name">Tilt Maze<span class="title-ball" aria-hidden="true"></span></h1>
-      <div class="title-buttons stacked">
+      <h1 class="game-name"><span class="title-word">Tilt Maze</span><span class="title-ball" aria-hidden="true"></span></h1>
+      <!-- A little maze that plays itself (see title.js) -->
+      <div class="title-tray"><canvas id="title-maze" aria-hidden="true"></canvas></div>
+      <div class="title-buttons title-menu">
         <button id="title-play-btn">Play</button>
         <button id="instructions-btn">How-To</button>
         <button id="settings-btn">Settings</button>
@@ -30,6 +32,7 @@
         <button id="resume-btn" hidden>Resume Game</button>
         <button id="play-btn">Play</button>
         <button id="menu-instructions-btn">How-To</button>
+        <button id="title-btn">Main Menu</button>
       </div>
     </div>
   </main>
@@ -58,7 +61,8 @@
     <div id="instructions-board" class="title-board">
       <h1 class="menu-name">How-To</h1>
       <p class="try-it">The ball on this screen works too. Give it a try!</p>
-      <!-- One item for each thing in the game, built by instructions.js -->
+      <!-- Which shape of maze to explain, and one item for each thing it has (see instructions.js) -->
+      <fieldset id="howto-shapes" class="shape-picker"><legend class="visually-hidden">Shape</legend></fieldset>
       <ul id="instructions"></ul>
       <div class="title-buttons">
         <button id="instructions-back-btn">Back</button>
@@ -104,12 +108,13 @@
 
     <footer class="controls">
       <div class="button-row">
-        <button id="menu-btn" class="outline">Menu</button>
+        <button id="menu-btn" class="outline">Settings</button>
         <button id="levels-btn" class="outline">Levels</button>
         <button id="restart-btn" class="secondary">Restart</button>
         <button id="new-btn">New maze</button>
       </div>
-      <p class="hint-line"><kbd>&larr;</kbd><kbd>&uarr;</kbd><kbd>&darr;</kbd><kbd>&rarr;</kbd> tilt (two for diagonals) &middot; <kbd>R</kbd> restart &middot; <span id="new-hint"><kbd>N</kbd> new maze &middot; </span><kbd>L</kbd> levels &middot; <kbd>Esc</kbd> menu</p>
+      <p class="hint-line keys-hint">Drag or <kbd>&larr;</kbd><kbd>&uarr;</kbd><kbd>&darr;</kbd><kbd>&rarr;</kbd> to tilt &middot; <kbd>R</kbd> restart &middot; <span id="new-hint"><kbd>N</kbd> new maze &middot; </span><kbd>L</kbd> levels &middot; <kbd>M</kbd> sound &middot; <kbd>Esc</kbd> settings</p>
+      <p class="hint-line touch-hint" id="touch-hint"></p>
     </footer>
   </main>
 
@@ -121,10 +126,18 @@
   <script src="triangle.js"></script>
   <script src="circle.js"></script>
   <script src="settings.js"></script>
+  <script src="sound.js"></script>
   <script src="level-data.js"></script>
   <script src="level-data-shapes.js"></script>
+  <script src="gates.js"></script>
+  <script src="rings.js"></script>
+  <script src="triangle-obstacles.js"></script>
   <script src="levels.js"></script>
+  <script src="controls.js"></script>
   <script src="game.js"></script>
   <script src="instructions.js"></script>
+  <script src="title-triangle.js"></script>
+  <script src="title-circle.js"></script>
+  <script src="title.js"></script>
 </body>
 </html>
